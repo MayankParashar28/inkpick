@@ -1,6 +1,5 @@
 import pandas as pd
 from datasets import load_dataset
-import numpy as np
 
 def fetch_and_combine():
     print("⬇️ Loading General Spotify dataset (114k tracks)...")
@@ -14,9 +13,7 @@ def fetch_and_combine():
         'album_name': 'album'
     })
 
-    # The dataset doesn't have 'year', so we'll generate one for sorting purposes
-    # We'll use a random distribution to simulate a timeline
-    df_gen['year'] = np.random.randint(1990, 2024, size=len(df_gen))
+    # This dataset has no release dates. Don't invent them: songs simply have no year.
 
     print("⬇️ Filtering for Indian Music...")
     # Explicitly pull all regional genres to ensure priority
@@ -35,10 +32,7 @@ def fetch_and_combine():
     # Combine datasets: Prioritize Indian tracks so they don't get lost in similarities
     df_combined = pd.concat([df_indian, df_gen]).drop_duplicates(subset=['id']).reset_index(drop=True)
 
-    # Approximate release info
-    df_combined['release_date'] = df_combined['year'].astype(str) + "-01-01"
-
-    cols = ['id', 'name', 'album', 'artists', 'year', 'release_date', 'tempo', 'energy', 'danceability', 'duration_ms', 'explicit']
+    cols = ['id', 'name', 'album', 'artists', 'tempo', 'energy', 'danceability', 'duration_ms', 'explicit']
     df_out = df_combined[cols]
 
     df_out.to_csv("tracks_features.csv", index=False)

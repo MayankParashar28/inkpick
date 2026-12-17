@@ -182,3 +182,11 @@ def test_similarity_is_real_cosine_not_inflated(client, cinema):
 def test_collab_fallback_has_no_made_up_score(cinema):
     recs = cinema.collab_engine.recommend(318, top_n=3)
     assert recs and all(r["similarity"] is None for r in recs)
+
+
+def test_songs_have_no_invented_years(client):
+    """The song dataset has no release dates (years used to be random)."""
+    import pandas as pd
+    assert "year" not in pd.read_csv("processed/songs_processed.csv", nrows=1).columns
+    songs = client.get("/api/v1/discover/songs?limit=20").json()["results"]
+    assert all(s["releaseYear"] is None for s in songs)

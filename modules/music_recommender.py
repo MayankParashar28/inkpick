@@ -89,8 +89,6 @@ class MusicEngine:
             reasons.append(f"Similar tempo (~{round(safe_float(row['tempo']))} BPM)")
         if abs(safe_float(seed["energy"]) - safe_float(row["energy"])) <= 0.1:
             reasons.append("Matching energy")
-        if abs(safe_float(seed["year"]) - safe_float(row["year"])) <= 2:
-            reasons.append(f"Same period ({int(safe_float(row['year']))})")
         return reasons or ["Similar style & keywords"]
 
     # ── Mood mixer ──────────────────────────────────────────────────
@@ -145,13 +143,12 @@ class MusicEngine:
     def _format(song: dict, score=0.0) -> dict:
         """Maps Spotify metadata to the hand-drawn card format."""
         score = safe_float(score)
-        year = safe_float(song.get("year"), default=None)
         return {
             "movieId": song["id"],
             "title": safe_str(song.get("name"), "Unknown"),
             "artist": safe_str(song.get("artists_clean"), "Unknown").replace(";", ", "),
             "album": safe_str(song.get("album"), "Unknown"),
-            "releaseYear": int(year) if year else None,
+            "releaseYear": None,   # the source dataset has no release dates
             "tmdbId": -1,
             "spotifyId": song["id"],
             "similarity": round(score, 4) if score > 0 else 0,
