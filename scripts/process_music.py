@@ -12,7 +12,7 @@ def process_music(input_file="tracks_features.csv", output_path="processed/", mo
 
     # 1. Load the massive 1.2M dataset
     # Only load columns we need to save memory
-    cols = ['id', 'name', 'album', 'artists', 'year', 'release_date', 'tempo', 'energy', 'danceability', 'duration_ms', 'explicit']
+    cols = ['id', 'name', 'album', 'artists', 'tempo', 'energy', 'danceability', 'duration_ms', 'explicit']
     df = pd.read_csv(input_file, usecols=cols)
     print(f"   📊 Loaded {len(df):,} total tracks.")
 
@@ -32,7 +32,7 @@ def process_music(input_file="tracks_features.csv", output_path="processed/", mo
     
     # 5. Save Slim Processed Data (CSV for Suggesto Registry)
     # We only need enough info to show on the card
-    slim_df = df[['id', 'name', 'artists_clean', 'album', 'year', 'tempo', 'energy', 'danceability', 'duration_ms', 'explicit']]
+    slim_df = df[['id', 'name', 'artists_clean', 'album', 'tempo', 'energy', 'danceability', 'duration_ms', 'explicit']]
     slim_df.to_csv(os.path.join(output_path, "songs_processed.csv"), index=False)
     print(f"   💾 Saved songs_processed.csv")
 
