@@ -1,24 +1,32 @@
 <div align="center">
 
-<h1> Inkpick</h1>
+<h1>Inkpick</h1>
 
 <p><strong>Movie, music and course discovery with a NumPy recommendation engine</strong></p>
 
 <p>
-  <img src="https://img.shields.io/badge/Python-3.12%2B-3776AB?style=flat-square&logo=python&logoColor=white"/>
-  <img src="https://img.shields.io/badge/FastAPI-Async-009688?style=flat-square&logo=fastapi&logoColor=white"/>
-  <img src="https://img.shields.io/badge/NumPy-CSR%20Inference-013243?style=flat-square&logo=numpy&logoColor=white"/>
-  <img src="https://img.shields.io/badge/Frontend-Vanilla%20ES6%2B-F7DF1E?style=flat-square&logo=javascript&logoColor=black"/>
-  <img src="https://img.shields.io/badge/Deploy-Vercel-000000?style=flat-square&logo=vercel&logoColor=white"/>
+  <a href="https://inkpick.vercel.app"><strong>Live demo → inkpick.vercel.app</strong></a>
 </p>
 
 <p>
-  <a href="#architecture">Architecture</a> •
-  <a href="#recommendation-methodology">Methodology</a> •
+  <img src="https://img.shields.io/badge/Python-3.12%2B-3776AB?style=flat-square&logo=python&logoColor=white"/>
+  <img src="https://img.shields.io/badge/FastAPI-0.135%2B-009688?style=flat-square&logo=fastapi&logoColor=white"/>
+  <img src="https://img.shields.io/badge/NumPy-sparse%20CSR-013243?style=flat-square&logo=numpy&logoColor=white"/>
+  <img src="https://img.shields.io/badge/Frontend-vanilla%20JS-F7DF1E?style=flat-square&logo=javascript&logoColor=black"/>
+  <img src="https://img.shields.io/badge/Deploy-Vercel-000000?style=flat-square&logo=vercel&logoColor=white"/>
+  <a href="https://github.com/MayankParashar28/inkpick/actions/workflows/tests.yml"><img src="https://github.com/MayankParashar28/inkpick/actions/workflows/tests.yml/badge.svg"/></a>
+</p>
+
+<p>
+  <a href="#features">Features</a> •
+  <a href="#how-recommendations-work">How it works</a> •
+  <a href="#data">Data</a> •
+  <a href="#getting-started">Getting started</a> •
   <a href="#api-reference">API</a> •
-  <a href="#installation">Installation</a> •
   <a href="#deployment">Deployment</a>
 </p>
+
+<img src="docs/screenshot.jpg" alt="Inkpick songs tab: pick of the day, filters and the mood mixer" width="860"/>
 
 </div>
 
@@ -26,271 +34,261 @@
 
 ## Overview
 
-Inkpick recommends movies, songs and courses. Recommendations are computed with TF-IDF cosine similarity over sparse matrices in plain NumPy (no SciPy or scikit-learn needed to serve), behind a FastAPI backend and a no-build vanilla JS frontend. Newer movies and songs than the datasets contain come live from TMDB, Spotify or Apple's public charts.
+Inkpick recommends **movies, songs and courses**. Each item gets a "More like this" list with the actual similarity score and a plain-English reason for every pick.
 
-**Catalogs**
-| Domain | Source | Items | Covers |
-|--------|--------|-------|--------|
-| Movies | [MovieLens](https://grouplens.org/datasets/movielens/) (titles, genres, user tags) + TMDB metadata | 87,585 | releases up to mid-2023; newer titles live from TMDB |
-| Songs | Spotify tracks dataset (name, artists, album, tempo, energy, danceability) | 89,741 | releases up to 2023; newer songs live from Spotify or Apple's charts |
-| Courses | [Kaggle "Udemy Courses"](https://www.kaggle.com/datasets/andrewmvd/udemy-courses) (2017 snapshot) + 4 YouTube videos verified via YouTube oEmbed | 3,682 | Udemy figures are from 2017 |
-
-**What the data does *not* contain** (so the app never shows it): course star ratings, Udemy instructor names, Udemy course images. Course cards show real student, review and lecture counts instead, and a drawn placeholder instead of a stock photo.
-
-**Highlights**
-- ✨ **More like this** on every item, with a plain-English *“Why this pick?”* (shared genres, same era/franchise, same artist, similar tempo/energy, shared course topics)
-- 📒 **My Sketchbook**: tap ♡ to save movies, songs and courses (kept in your browser)
-- 🔗 **Shareable links**: every item has its own URL, e.g. `/#/movies/1`, `/#/songs/<spotifyId>`
-- 🎧 **New songs every week** from Spotify, or free from Apple's charts (no key), with ▶ 30-second previews
-- 🎨 **Real album covers** for songs via Spotify's public oEmbed (no API key; the first ~1,200 ship pre-cached in `models/song_covers.json`)
-- 🎚️ **Mood mixer**: find songs by energy, danceability and tempo, or pick Chill / Focus / Workout / Party
-- 🆕 **New releases, live from TMDB**: the MovieLens catalog ends in 2023, so Trending / Now Playing / Upcoming, a "New in cinemas" row and search for newer films come straight from TMDB (needs `TMDB_API_KEY`)
-- 🎲 **Surprise me**: a random pick from the current category
-- 🔎 **Live search suggestions** as you type (arrow keys + Enter)
-- 💡 **Because you saved…**: a personal row built from your latest save
-- 🎞️ **Trailers** play inline in the movie view (with `TMDB_API_KEY`)
-- 🖍️ **Chalkboard dark mode**: follows your system, or toggle it
-- 🤖 **Sketchy**: a lit, animated 3D robot mascot, lazy-loaded so it never slows the page
+- **Engine:** TF-IDF cosine similarity over sparse matrices in plain NumPy. Serving needs no SciPy or scikit-learn.
+- **Backend:** FastAPI. **Frontend:** vanilla JavaScript with no build step, in a hand-drawn "sketchbook" style, with a 3D robot mascot.
+- **Live data:** the bundled datasets end in 2023, so newer movies come from TMDB and newer songs from Spotify or Apple's public charts.
 
 ---
 
-## Architecture
+## Features
 
-```
-┌─────────────────────────────────────────────────────────┐
-│                        Client Layer                      │
-│         Vanilla JS (ES6+) · WebGL Mascot · CSS3          │
-└──────────────────────────┬──────────────────────────────┘
-                           │  HTTP / REST
-┌──────────────────────────▼──────────────────────────────┐
-│                     FastAPI (Async)                      │
-│             Endpoint Management · ASGI / Uvicorn         │
-└──────┬──────────────┬───────────────┬───────────────────┘
-       │              │               │
-┌──────▼──────┐ ┌─────▼──────┐ ┌─────▼──────────────────┐
-│  Content-   │ │Collaborative│ │    Fuzzy Search         │
-│  Based      │ │  Filtering  │ │  difflib (Python stdlib)│
-│  (TF-IDF +  │ │(Latent      │ │                         │
-│  CSR Dot)   │ │ Factor)     │ │                         │
-└──────┬──────┘ └─────┬──────┘ └─────────────────────────┘
-       └──────┬────────┘
-       ┌──────▼──────────────────────────────────────────┐
-       │              Hybrid Weighted Blend               │
-       │   α·content + (1−α)·collaborative · cold start   │
-       └──────────────────┬──────────────────────────────┘
-                          │
-       ┌──────────────────▼──────────────────────────────┐
-       │         Service Registry (Modular Domains)       │
-       │    cinema_service · audio_service · edu_service  │
-       └─────────────────────────────────────────────────┘
-```
+**Discover**
+- ✨ **More like this** on every item, with *"Why this pick?"*: shared genres, same franchise or era, same artist, similar tempo/energy, shared title words
+- 🔎 **Live search suggestions** as you type, plus a "did you mean" suggestion when nothing matches
+- 🎲 **Surprise me:** a random pick from the current tab
+- 📅 **Pick of the day:** changes daily, same for everyone
 
-### Backend
+**Movies**
+- 🆕 **Trending / Now Playing / Upcoming** and a "New in cinemas" row, live from TMDB
+- 🎞️ **Trailers** play inside the movie page
+- Search also finds films newer than the catalog
 
-| Component | Technology | Purpose |
-|-----------|------------|---------|
-| Web Framework | FastAPI (async) | High-throughput API endpoint management |
-| Inference Core | NumPy CSR (custom) | Dependency-light sparse dot-product similarity |
-| Data Pipeline | Pandas (vectorized) | Metadata ingestion, cleansing, and augmentation |
-| Service Layer | Registry pattern | Modular, domain-decoupled recommendation services |
-| Server | Uvicorn (ASGI) | Production-grade async request handling |
+**Songs**
+- 🎧 **New releases:** from Spotify, or free from Apple's top-songs chart when Spotify isn't available
+- ▶️ **30-second previews** for songs from Apple
+- 🎨 **Real album covers**
+- 🎚️ **Mood mixer:** find songs by energy, danceability and tempo, or pick Chill / Focus / Workout / Party
 
-> **Design decision — CSR in plain NumPy:** the precomputed TF-IDF matrices are stored as raw CSR arrays (`data`, `indices`, `indptr`) and scored with NumPy, so serving needs no SciPy or scikit-learn (they are only used offline, to build the matrices and train the optional collaborative model). This keeps the deployment small.
+**Courses**
+- 3,678 Udemy courses with real enrollment numbers (students, reviews, lectures) and 4 verified YouTube courses
 
-### Frontend
-
-| Component | Technology | Purpose |
-|-----------|------------|---------|
-| Runtime | Vanilla JS (ES6+) | Zero-framework, minimal parse/exec overhead |
-| Styling | CSS3 Variables | Newsprint/Tactile design system, high-density grids |
-| 3D Mascot | WebGL / Model-Viewer | Interactive feedback during navigation |
-| Bundle | None (no bundler) | Maximum rendering speed, instant first paint |
+**Personal**
+- 📒 **My Sketchbook:** save anything with ♡; it's kept in your browser
+- 💡 **Because you saved…:** a row of picks based on your latest save
+- 🔗 **Shareable links** for every item, e.g. `/#/movies/1`
+- 🖍️ **Chalkboard dark mode:** follows your system, or toggle it
 
 ---
 
-## Recommendation Methodology
+## How recommendations work
 
-### 1. Content-Based Filtering
+### Content-based (all tabs)
 
-Item profiles are **TF-IDF** vectors built offline (`process.ipynb`, `scripts/process_music.py`):
-- **Movies:** title + genres (weighted ×3) + MovieLens user tags
-- **Songs:** song name + artists + album (text only — tempo/energy are used for the mood mixer and the "why" reasons, not for similarity)
+Item profiles are **TF-IDF** vectors built offline:
 
-Rows are L2-normalised, so a sparse dot product gives the true cosine similarity. The `similarity` value the API returns is that cosine, unmodified.
+| Tab | What the vector is built from | Built by |
+|-----|-------------------------------|----------|
+| Movies | title + genres (weighted ×3) + MovieLens user tags | `process.ipynb` |
+| Songs | song name + artists + album (text only) | `scripts/process_music.py` |
+| Courses | words in the course title, within the same category/platform | computed at request time |
+
+The vectors are L2-normalised, so a sparse dot product gives the true cosine similarity:
 
 ```
-similarity(q, i) = (q · i) / (‖q‖ · ‖i‖)
+similarity(q, i) = q · i      (‖q‖ = ‖i‖ = 1)
 ```
 
-- **Latency:** see [Performance](#performance) for measured numbers
-- **Cold start:** works for any catalog item; no user history needed
+The `similarity` the API returns is that cosine, unmodified. For courses it is the share of the seed title's words that the other course shares. Ties are broken by enrollment.
 
-### 2. Collaborative Filtering
+Tempo, energy and danceability come from the song dataset. They power the mood mixer and the "why" reasons, but not song similarity.
 
-A **latent factor model** ("people who liked X also liked Y"): user-mean-centred MovieLens ratings are factorised with truncated SVD, and movies are compared by the cosine similarity of their factors.
+### Collaborative filtering (movies, optional)
 
-Train it once from any MovieLens `ratings.csv` ([ml-latest-small](https://files.grouplens.org/datasets/movielens/ml-latest-small.zip) for a quick start, ml-32m for the full model):
+"People who liked X also liked Y": MovieLens ratings, centred per user, are factorised with truncated SVD, and movies are compared by the cosine of their factors. Train it once from any MovieLens `ratings.csv`:
 
 ```bash
 pip install -r scripts/requirements-train.txt
 python scripts/train_collab.py --ratings path/to/ratings.csv
 ```
 
-This writes `models/collab_factors.npy` and `models/collab_movie_ids.npy` (plain NumPy, no pickle). The app picks them up on its next start; `GET /api/v1/health` shows `"collaborative_model": true`. Until then a popularity fallback is used and hybrid mode is content-only.
+This writes `models/collab_factors.npy` and `models/collab_movie_ids.npy` (plain NumPy, no pickle). Once they exist, `GET /api/v1/health` reports `"collaborative_model": true`.
 
-### 3. Hybrid Interleaving
+**Not trained in this repository yet.** Until it is, hybrid mode is content-only, and `mode=collaborative` returns a fixed list of well-known films with no score.
 
-A weighted blend merges the content-based and collaborative scores. Movies the collaborative model has never seen (cold start) automatically fall back to content-only results.
+### Hybrid blend
 
 ```
-score_hybrid(i) = α · score_cb(i) + (1 - α) · score_cf(i)
+score(i) = α · content(i) + (1 − α) · collaborative(i)
 ```
 
-Where `α ∈ [0, 1]` is set by `INKPICK_HYBRID_ALPHA` (default `0.65`, content-biased).
+`α` comes from `INKPICK_HYBRID_ALPHA` (default `0.65`). Movies the collaborative model has never seen use content scores only.
 
-### 4. Fuzzy Search Fallback
+### Search
 
-When a search finds nothing, Python's `difflib.get_close_matches` (Ratcliff/Obershelp similarity) suggests the closest title, e.g. "Inceptoin" → *Inception (2010)*.
+- **Movie titles:** exact matches rank first, then titles that start with the query, then any other match. Within each group, the movies with the most user tags come first.
+- **Articles:** MovieLens writes titles like "Matrix, The", and these are matched too.
+- **Typos:** when nothing matches, Python's `difflib` suggests the closest title ("Inceptoin" → *Inception (2010)*).
+
+### Live data
+
+| Need | Source | Key needed | IDs it uses |
+|------|--------|------------|-------------|
+| Movie posters, overviews, trailers, new releases, newer-film search | TMDB | `TMDB_API_KEY` | catalog id, or `t<tmdbId>` for films not in the catalog |
+| New songs, newer-song search | Spotify Web API | `SPOTIFY_CLIENT_ID` + `SECRET` (owner needs Premium) | Spotify track id |
+| …or, when Spotify is unavailable | Apple top-songs chart + iTunes Search | none | `it<trackId>` |
+| Album covers for catalog songs | Spotify oEmbed | none | Spotify track id |
+
+Live responses are cached in memory for a few hours, and a stale copy is served if the service fails.
 
 ---
 
-## Project Structure
+## Data
 
-```
-inkpick/
-├── main.py                    # FastAPI app: routes, caching headers, startup
-├── modules/                   # Recommendation engines
-│   ├── movie_recommender.py   #   TF-IDF content engine (movies)
-│   ├── music_recommender.py   #   TF-IDF content engine + mood mixer (songs)
-│   ├── course_recommender.py  #   keyword-overlap engine (courses)
-│   ├── collab_recommender.py  #   SVD item factors (optional, see above)
-│   ├── hybrid_recommender.py  #   weighted content + collaborative blend
-│   ├── inkpick_registry.py    #   domain → engine registry
-│   └── utils.py               #   sparse scoring, parsing helpers
-├── services/                  # Domain services and external APIs
-│   ├── cinema_service.py · audio_service.py · edu_service.py · mapping.py
-│   ├── tmdb.py · live_movies.py            # TMDB metadata, trailers, new releases
-│   ├── spotify.py · itunes.py · live_songs.py · song_covers.py
-├── models/                    # TF-IDF CSR arrays, metadata & cover caches
-├── processed/                 # Catalog CSVs (movies, songs, courses, links)
-├── scripts/                   # Offline data/model builders and checks
-├── static/                    # index.html, js/app.js, css/, vendor/, assets/
-├── tests/                     # pytest suite (external APIs are mocked)
-├── vercel.json · Procfile     # Deployment configs
-└── requirements.txt
-```
+| Catalog | Source | Items | Notes |
+|---------|--------|-------|-------|
+| Movies | [MovieLens](https://grouplens.org/datasets/movielens/) (titles, genres, user tags) + [TMDB](https://www.themoviedb.org/) ids | 87,585 | releases up to mid-2023; 87,461 have a TMDB id |
+| Songs | [Spotify tracks dataset](https://huggingface.co/datasets/maharshipandya/spotify-tracks-dataset) (name, artists, album, tempo, energy, danceability) | 89,741 | no release dates |
+| Courses | [Kaggle "Udemy Courses"](https://www.kaggle.com/datasets/andrewmvd/udemy-courses) + 4 YouTube videos | 3,682 | Udemy figures are a 2017 snapshot |
+
+**What the data doesn't contain, so the app never shows it:**
+- song release years
+- course star ratings
+- Udemy instructor names and course images
+
+Courses show student, review and lecture counts instead, and a drawn placeholder instead of a stock photo. Catalog songs show no year.
+
+**Scripts to rebuild or check the data:**
+- `scripts/enrich_udemy_stats.py`: adds the Udemy enrollment numbers
+- `scripts/verify_youtube_courses.py`: checks every YouTube course against YouTube and uses its real title and channel
+- `scripts/process_music.py`: builds the song TF-IDF matrix
+- `scripts/train_collab.py`: trains the collaborative model
 
 ---
 
-## Installation
+## Getting started
 
-### Prerequisites
-
-- Python **3.12+**
-- `pip` or [`uv`](https://github.com/astral-sh/uv) (recommended)
-
-### Quickstart
+Requires **Python 3.12+**.
 
 ```bash
-# 1. Clone the repository
 git clone https://github.com/MayankParashar28/inkpick.git
 cd inkpick
-
-# 2. (Recommended) Create and activate a virtual environment
-python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
-
-# 3. Install dependencies
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-# or, using uv:
-uv pip install -r requirements.txt
-
-# 4. Start the development server
+cp .env.example .env                                 # optional: add API keys
 uvicorn main:app --reload --port 8000
 ```
 
-The API will be available at `http://localhost:8000`.  
-Interactive docs (Swagger UI) at `http://localhost:8000/docs`.
+Open **http://localhost:8000** for the app, or **http://localhost:8000/docs** for interactive API docs.
+
+Everything works without keys. TMDB, Spotify and iTunes only add posters, trailers and newer releases.
+
+### Tests
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest -q
+```
+
+71 tests cover every endpoint, the engines, and checks that invented data (ratings, placeholder names, inflated scores, fake years) can't come back. External APIs are mocked, so the tests never call TMDB, Spotify or Apple. GitHub Actions runs them, plus a JavaScript syntax check, on every push and pull request.
 
 ---
 
-## API Reference
+## API reference
 
-All endpoints live under `/api/v1`. `{domain}` is one of `movies`, `songs`, `courses`.
-`limit` is clamped to `1–50`. Movies that exist only on TMDB (newer than the catalog) use ids like `t693134`; they work with `/item`, `/recommend` and shareable links.
+All endpoints are under `/api/v1`. `{domain}` is `movies`, `songs` or `courses`. `limit` accepts `1–50`.
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` | `/discover/{domain}?limit=24&offset=0` | Paginated home-page feed |
-| `GET` | `/search/{domain}?q=...&limit=24` | Title/artist/instructor search (genre names work for movies) with fuzzy "did you mean" fallback |
-| `GET` | `/recommend/{domain}/{item_id}?limit=12&genre=...` | Similar items for one catalog item |
-| `GET` | `/movies/recommend/{movie_id}?mode=hybrid&genre=...` | Movie recs with `content`, `collaborative` or `hybrid` mode |
-| `GET` | `/surprise/{domain}` | 🎲 One random pick |
-| `GET` | `/item/{domain}/{item_id}` | One item by ID (powers shareable links) |
-| `GET` | `/songs/mood?energy=0.8&danceability=0.7&tempo=128` | 🎚️ Songs closest to a target mood (all params optional) |
-| `GET` | `/suggest/{domain}?q=toy` | 🔎 Instant type-ahead titles (prefix matches first) |
-| `POST` | `/songs/covers` | `{"ids": ["<spotifyId>", …]}` → album cover URLs for up to 50 tracks |
-| `GET` | `/songs/fresh` | 🆕 New songs: Spotify new releases, or Apple's top-songs chart (no key) — `source` says which |
-| `GET` | `/movies/fresh?list=trending` | 🆕 Live movies: `trending`, `now_playing`, `upcoming`, `popular` |
-| `GET` | `/movies/{tmdb_id}/trailer` | 🎞️ Best official YouTube trailer (`null` without `TMDB_API_KEY`) |
-| `GET` | `/tmdb/movie/{tmdb_id}` | Cached TMDB metadata proxy (hides the API key) |
-| `POST` | `/tmdb/batch` | `{"ids": [862, 8844]}` → metadata for up to 50 movies |
-| `GET` | `/health` | Status, active categories, TMDB cache size |
+| `GET` | `/discover/{domain}?limit=24&offset=0` | Page through the catalog |
+| `GET` | `/search/{domain}?q=…&limit=24` | Search titles/artists (genre names work for movies); includes live results and a "did you mean" suggestion |
+| `GET` | `/suggest/{domain}?q=toy` | Type-ahead titles, prefix matches first |
+| `GET` | `/recommend/{domain}/{item_id}?limit=12&genre=…` | Similar items, with `similarity` and `reasons` |
+| `GET` | `/movies/recommend/{movie_id}?mode=hybrid` | `content`, `collaborative` or `hybrid` |
+| `GET` | `/item/{domain}/{item_id}` | One item (powers shareable links); accepts `t…` and `it…` ids |
+| `GET` | `/surprise/{domain}` | One random item |
+| `GET` | `/songs/mood?energy=0.8&danceability=0.7&tempo=128` | Songs closest to a target mood (every parameter optional) |
+| `GET` | `/songs/fresh` | New songs; `source` says whether they came from `spotify` or `itunes` |
+| `POST` | `/songs/covers` | `{"ids": ["<spotifyId>", …]}` → cover URLs for up to 50 tracks |
+| `GET` | `/movies/fresh?list=now_playing` | `trending`, `now_playing`, `upcoming` or `popular` (TMDB) |
+| `GET` | `/movies/{tmdb_id}/trailer` | Best official YouTube trailer, or `null` |
+| `GET` | `/tmdb/movie/{tmdb_id}` | TMDB details through the server (keeps the key private) |
+| `POST` | `/tmdb/batch` | `{"ids": [862, 8844]}` → details for up to 50 movies |
+| `GET` | `/categories` | Active domains |
+| `GET` | `/health` | Status, and which integrations are configured or failing |
 
 **Example**
+
 ```bash
-curl "http://localhost:8000/api/v1/recommend/movies/1?limit=3"
+curl "https://inkpick.vercel.app/api/v1/recommend/movies/1?limit=1"
 ```
 
 ```json
 {
-  "category": "movies",
   "recommendations": [
     {
-      "movieId": 3114, "title": "Toy Story 2 (1999)", "tmdbId": 863, "similarity": 0.8443,
+      "movieId": 3114,
+      "title": "Toy Story 2 (1999)",
       "genres": ["Adventure", "Animation", "Children", "Comedy", "Fantasy"],
+      "releaseYear": 1999,
+      "tmdbId": 863,
+      "similarity": 0.8443,
+      "mode": "hybrid",
       "reasons": ["Both Adventure + Animation + Children", "Same franchise", "Same era (1990s)"]
     }
-  ]
+  ],
+  "category": "movies"
+}
+```
+
+`GET /health` on the live site returns, for example:
+
+```json
+{
+  "status": "ok",
+  "categories": ["movies", "songs", "courses"],
+  "tmdb_configured": true,
+  "spotify_configured": true,
+  "spotify_error": "…Forbidden…",
+  "itunes_fallback": true,
+  "collaborative_model": false
 }
 ```
 
 ---
 
-## Deployment
-
-The live app runs on **Vercel** (`vercel.json`). A `Procfile` is included for platforms that use one.
-
-### Procfile platforms (Render, Railway, Heroku)
+## Architecture
 
 ```
-# Procfile (already configured)
-web: uvicorn main:app --host 0.0.0.0 --port $PORT
+ Browser — vanilla JS · CSS · <model-viewer> mascot (lazy-loaded)
+    │  REST (JSON)
+    ▼
+ FastAPI (main.py) — validation · gzip · cache headers
+    │
+    ├── Registry → cinema_service ── movie_recommender (TF-IDF)
+    │                │                collab_recommender (SVD, optional)
+    │                │                hybrid_recommender (α blend)
+    │              audio_service ─── music_recommender (TF-IDF + mood mixer)
+    │              edu_service ───── course_recommender (title overlap)
+    │
+    └── Live data → tmdb.py · live_movies.py           (TMDB)
+                    spotify.py · itunes.py · live_songs.py
+                    song_covers.py                      (Spotify oEmbed)
 ```
 
-Connect the repository and set the environment variables below (all optional).
+```
+inkpick/
+├── main.py              # FastAPI app: routes, cache headers, startup
+├── modules/             # Recommendation engines + sparse-math helpers
+├── services/            # Domain services and external APIs (TMDB, Spotify, iTunes)
+├── models/              # TF-IDF CSR arrays, TMDB metadata cache, song-cover cache
+├── processed/           # Catalog CSVs (movies, songs, courses, MovieLens→TMDB links)
+├── scripts/             # Offline data builders and checks
+├── static/              # index.html, js/app.js, css/, vendor/ (model-viewer), assets/
+├── tests/               # pytest suite
+├── docs/                # README screenshot
+├── vercel.json · Procfile
+└── requirements.txt · requirements-dev.txt
+```
 
-### Environment Variables
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `TMDB_API_KEY` | — | **Recommended.** Posters, overviews and trailers for the movies that have a TMDB id (about 87k). Without it only the ~3,100 cached titles have posters and trailers fall back to a YouTube search. Free key: [themoviedb.org/settings/api](https://www.themoviedb.org/settings/api) |
-| `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET` | — | Live new-release songs, Spotify search and "more by this artist" (song dataset ends in 2023). From [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard). ⚠️ Spotify only serves Web API requests when the **app owner's account has Premium**; otherwise `/api/v1/health` shows the reason in `spotify_error`. |
-| `SPOTIFY_MARKET` | `IN` | Country used for Spotify search and new releases (also the iTunes chart country) |
-| `ITUNES_FALLBACK` | `1` | Free fallback for new songs when Spotify isn't available: Apple's top-songs chart + iTunes search, with 30-second previews. `0` disables it |
-| `INKPICK_HYBRID_ALPHA` | `0.65` | Content weight in hybrid blending (1 = content only) |
-| `INTERNAL_SECRET_TOKEN` | — | Protects `POST /api/v1/metadata/cache` |
-| `PORT` | `8000` | Server bind port (auto-set by most platforms) |
-
-Copy `.env.example` to `.env` for local development.
-
-**On Vercel:** Project → Settings → Environment Variables → add `TMDB_API_KEY` (Production and Preview) → redeploy. Check it worked with `GET /api/v1/health` → `"tmdb_configured": true`.
+**Why NumPy for serving:** the TF-IDF matrices are stored as raw CSR arrays (`data`, `indices`, `indptr`), and similarity is one sparse dot product. SciPy and scikit-learn are only needed offline, which keeps the deployment small.
 
 ---
 
 ## Performance
 
-Measured server-side (in-process, excluding network and TMDB calls): 200 random items per row, after warm-up, on a 4-CPU Linux container.
+Measured server-side: in-process, excluding network and TMDB calls, 200 random items per row after warm-up, on a 4-CPU Linux container.
 
 | Request | p50 | p95 | p99 |
 |---------|-----|-----|-----|
@@ -299,34 +297,54 @@ Measured server-side (in-process, excluding network and TMDB calls): 200 random 
 | Course recommendations (3,682 courses) | 5 ms | 6 ms | 6 ms |
 | Movie title search | 20 ms | 25 ms | 28 ms |
 
-Real-world response times are higher: they add network latency and, for movies without cached metadata, TMDB lookups.
+Real response times are higher because they include network latency, plus TMDB lookups for movies whose details aren't cached yet.
+
+---
+
+## Deployment
+
+The live app runs on **Vercel**, configured in `vercel.json`. To deploy your own copy:
+
+1. Import the repository in Vercel.
+2. Add environment variables (optional, see below).
+3. Deploy, then open `/api/v1/health` to check which integrations are active.
+
+A `Procfile` (`web: uvicorn main:app --host 0.0.0.0 --port $PORT`) is included for Render, Railway or Heroku.
+
+### Environment variables
+
+All optional. See `.env.example`.
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `TMDB_API_KEY` | — | Posters, overviews, trailers, new movies. Without it, only the ~3,100 movies in the bundled cache have posters, and trailers fall back to a YouTube search. [Get a free key](https://www.themoviedb.org/settings/api) |
+| `TMDB_BASE_URL` | `https://api.themoviedb.org/3` | Override the TMDB API address |
+| `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` | — | New songs and song search from Spotify. ⚠️ Spotify only answers when the **app owner's account has Premium**; otherwise `/health` shows the reason in `spotify_error` and Apple's charts are used instead |
+| `SPOTIFY_MARKET` | `IN` | Country for Spotify results |
+| `INKPICK_COUNTRY` | `SPOTIFY_MARKET` | Country for Apple's chart and iTunes search |
+| `ITUNES_FALLBACK` | `1` | `0` turns off the Apple/iTunes fallback |
+| `INKPICK_HYBRID_ALPHA` | `0.65` | Content weight in the hybrid blend (1 = content only) |
+| `INTERNAL_SECRET_TOKEN` | — | Protects the internal `POST /api/v1/metadata/cache` endpoint |
 
 ---
 
 ## Roadmap
 
-- [x] Trained matrix factorization model (truncated SVD) replacing CF stub
-- [ ] Redis-backed inference cache for repeat queries
-- [ ] Streaming SSE endpoint for real-time recommendation updates
-- [ ] User session tracking for implicit feedback loop
-- [ ] Docker Compose setup for local multi-service development
+- [x] Collaborative-filtering pipeline (truncated SVD) and hybrid blend
+- [ ] Train and ship the collaborative model on MovieLens ratings
+- [ ] "Where to watch" streaming providers (TMDB)
+- [ ] Songs from a movie's soundtrack on its page
+- [ ] Like/dislike buttons that personalise recommendations
 
 ---
 
-## Contributing
+## Credits
 
-Pull requests are welcome. For significant changes, please open an issue first to discuss the proposed modification.
-
-```bash
-# Run with auto-reload for development
-uvicorn main:app --reload --log-level debug
-
-# Run the test suite (also runs in GitHub Actions on every push / PR)
-pip install -r requirements-dev.txt
-python -m pytest -q
-```
-
----
+- **TMDB:** movie metadata, posters and trailers. *This product uses the TMDB API but is not endorsed or certified by TMDB.*
+- **MovieLens:** movie catalog and tags, from GroupLens Research, University of Minnesota (F. M. Harper and J. A. Konstan, 2015, *The MovieLens Datasets: History and Context*).
+- **Spotify** and **Apple Music / iTunes:** song data, album art and previews. Trademarks belong to their owners.
+- **Udemy Courses** dataset on Kaggle; **YouTube** for the video courses.
+- **3D mascot:** `RobotExpressive.glb` by Tomás Laulhé (CC0), shown with Google's [`<model-viewer>`](https://modelviewer.dev/) (Apache-2.0). See `static/vendor/README.md`.
 
 ## License
 
