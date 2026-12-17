@@ -150,3 +150,35 @@ def test_song_cover_batch_validation(client):
 def test_song_covers_attached_from_cache(client):
     first = client.get("/api/v1/discover/songs?limit=3").json()["results"]
     assert all(s.get("cover", "").startswith("https://") for s in first), "bundled cover cache"
+
+
+# ── No invented data ──────────────────────────────────
+def test_courses_show_only_real_fields(client):
+    courses = client.get("/api/v1/discover/courses?limit=50").json()["results"]
+    for c in courses:
+        assert "rating" not in c, "the Udemy dataset has no star ratings"
+        assert c["artist"] != "Udemy Expert", "no placeholder instructor names"
+        assert c["students"] is None or c["students"] >= 0
+    gst = client.get("/api/v1/item/courses/1113822").json()["result"]
+    assert (gst["students"], gst["reviews"], gst["lectures"]) == (2792, 923, 274)
+
+
+def test_youtube_courses_are_verified_videos():
+    import pandas as pd
+    yt = pd.read_csv("processed/youtube_courses.csv")
+    assert "rating" not in yt.columns, "YouTube has no star ratings"
+    assert yt["url"].str.match(r"^https://www\.youtube\.com/watch\?v=[A-Za-z0-9_-]{11}$").all()
+
+
+def test_similarity_is_real_cosine_not_inflated(client, cinema):
+    from modules.utils import sparse_row_scores
+    me = cinema.movie_engine
+    raw = sparse_row_scores(me.data, me.indices, me.row_map, me.indptr, me.id_to_idx[1], me.num_rows, me.num_cols)
+    recs = client.get("/api/v1/movies/recommend/1?mode=content&limit=12").json()["recommendations"]
+    for r in recs:
+        assert r["similarity"] == round(float(raw[me.id_to_idx[r["movieId"]]]), 4), "score is the model's own cosine"
+
+
+def test_collab_fallback_has_no_made_up_score(cinema):
+    recs = cinema.collab_engine.recommend(318, top_n=3)
+    assert recs and all(r["similarity"] is None for r in recs)

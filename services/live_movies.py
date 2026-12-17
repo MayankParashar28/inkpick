@@ -109,6 +109,6 @@ class LiveMovies:
         cards = [c for c in self._cards(await self.tmdb.recommendations(tmdb_id)) if c["tmdbId"] != tmdb_id]
         for c in cards[:top_n]:
             shared = [g for g in c.get("genres", []) if g.lower() in seed_genres][:3]
-            c["reasons"] = (["Both " + " + ".join(shared)] if shared else []) + ["Popular with TMDB viewers of this film"]
+            c["reasons"] = (["Both " + " + ".join(shared)] if shared else []) + ["Recommended by TMDB for this film"]
             c["mode"] = "live"
         return cards[:top_n]

@@ -21,14 +21,6 @@ const CATEGORIES = {
     courses: ['All', 'YouTube', 'Web Dev', 'Design', 'Business', 'Music'],
 };
 
-const COURSE_FALLBACKS = {
-    'web dev': 'https://images.unsplash.com/photo-1461749280684-dccba630e2f6?w=500&q=70',
-    'design': 'https://images.unsplash.com/photo-1558655146-9f40138edfeb?w=500&q=70',
-    'business': 'https://images.unsplash.com/photo-1454165804606-c3d57bc86b40?w=500&q=70',
-    'music': 'https://images.unsplash.com/photo-1511379938547-c1f69419868d?w=500&q=70',
-    'default': 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=500&q=70',
-};
-
 // Live lists: TMDB for movies, Spotify for songs (both datasets stop in 2023)
 const FRESH_LISTS = {
     '🔥 Trending': { tab: 'movies', url: '/api/v1/movies/fresh?list=trending', title: '🔥 Trending this week' },
@@ -45,6 +37,13 @@ const NEEDS_KEY = {
     songs: ['🎧 New releases need Spotify keys.', 'Add <code>SPOTIFY_CLIENT_ID</code> and <code>SPOTIFY_CLIENT_SECRET</code> to the server environment.'],
 };
 const NEW_RELEASE_YEAR = 2023;
+const BROWSE_TITLE = 'Explore the collection';
+
+// "Pick of the day" really changes daily: same pick for everyone on a given date
+function dailyIndex(length) {
+    const day = Math.floor(Date.now() / 86400000);
+    return length ? day % length : 0;
+}
 
 const MOOD_PRESETS = {
     chill: { energy: 0.3, dance: 0.5, tempo: 85 },
@@ -180,7 +179,7 @@ function toggleSave(item) {
 
 function renderBecauseIfBrowsing() {
     // Only refresh on the plain discovery view (not search/mood results)
-    if (gridHeader.textContent === 'Trending Sketches') renderBecause();
+    if (gridHeader.textContent === BROWSE_TITLE) renderBecause();
 }
 
 // ── Init ─────────────────────────────────────────────
@@ -310,7 +309,7 @@ async function fetchDiscovery(append = false) {
     const tab = currentTab;
     if (!append) {
         discoveryOffset = 0;
-        gridHeader.textContent = 'Trending Sketches';
+        gridHeader.textContent = BROWSE_TITLE;
     } else {
         discoveryOffset += DISCOVERY_LIMIT;
     }
@@ -336,8 +335,9 @@ async function fetchDiscovery(append = false) {
             return;
         }
         if (!append) {
-            renderSpotlight(items[0]);
-            renderItems(items.slice(1));
+            const pick = dailyIndex(items.length);
+            renderSpotlight(items[pick]);
+            renderItems(items.filter((_, i) => i !== pick));
             renderBecause();
             if (FRESH_ROW[tab]) renderFreshRow();
         } else {
@@ -523,9 +523,9 @@ function renderSpotlight(item) {
     const image = isCourse ? generateCoursePoster(item, true)
         : isMusic ? musicArtHtml(item, { large: true, eager: true })
         : poster ? `<img src="${poster}" alt="" fetchpriority="high" decoding="async">` : generateMovieSketch(item);
-    const desc = isCourse ? `A top-rated lesson from ${item.album}. Category: ${item.category}`
+    const desc = isCourse ? courseDescription(item)
         : isMusic ? `A track from "${item.album || 'Unknown'}" by ${item.artist}.`
-        : (meta && meta.overview) || 'A classic sketch in the vault...';
+        : (meta && meta.overview) || 'No description available yet.';
 
     spotlightContainer.innerHTML = `
         <div class="hero-card ${isCourse ? 'course-hero' : isMusic ? 'music-hero' : ''}" role="button" tabindex="0">
@@ -539,7 +539,7 @@ function renderSpotlight(item) {
                 <div class="detail-meta">
                     <span>${escapeHtml(item.releaseYear || '')}</span>
                     ${isMusic && item.tempo ? `<span class="acoustic-badge">${Math.round(item.tempo)} BPM</span>` : ''}
-                    ${isCourse ? `<span class="rating">⭐ ${escapeHtml(item.rating)}</span>` : ''}
+                    ${isCourse ? courseStatsHtml(item) : ''}
                 </div>
             </div>
         </div>`;
@@ -587,8 +587,8 @@ function buildCard(item, i) {
         </div>
         <h3 class="card-title">${escapeHtml(item.title)}</h3>
         <div class="card-meta-line">
-            <span>${escapeHtml(isCourse || isMusic ? item.artist : (item.releaseYear || ''))}</span>
-            ${item.rating ? `<span class="rating">⭐ ${escapeHtml(item.rating)}</span>` : voteAvg}
+            <span>${escapeHtml(isCourse ? (item.artist || '') : isMusic ? item.artist : (item.releaseYear || ''))}</span>
+            ${isCourse ? (item.students != null ? `<span class="course-students">👥 ${formatCount(item.students)}</span>` : '') : voteAvg}
             ${score}
         </div>
         ${why}`;
@@ -694,9 +694,9 @@ async function selectItem(item, { push = true } = {}) {
             ${item.danceability != null ? `<span class="acoustic-badge">🕺 ${Math.round(item.danceability * 100)}% dance</span>` : ''}`;
     } else if (isCourse) {
         imgContainer.innerHTML = generateCoursePoster(item, true);
-        tagline.textContent = `Instructor: ${item.artist}`;
-        desc.textContent = `A top-rated lesson from ${item.album}. Category: ${item.category}`;
-        metaEl.innerHTML = `<span>Rating: ${escapeHtml(item.rating)} ★</span> <span class="acoustic-badge">${escapeHtml(item.category)}</span>`;
+        tagline.textContent = item.artist ? `${item.album === 'YouTube' ? 'Channel' : 'Instructor'}: ${item.artist}` : '';
+        desc.textContent = courseDescription(item);
+        metaEl.innerHTML = `${courseStatsHtml(item)} <span class="acoustic-badge">${escapeHtml(item.category)}</span>`;
     } else {
         let meta = metaCache[item.tmdbId] || item.cached;
         // List results lack runtime/tagline: fetch full details when missing
@@ -1242,16 +1242,37 @@ function applyCover(id, url) {
 function generateMovieSketch(item) { return generateMasterpieceSketch(item, 'movie'); }
 
 function generateCoursePoster(item, eager = false) {
-    const cat = (item.category || 'default').toLowerCase();
-    const fallback = COURSE_FALLBACKS[cat] || COURSE_FALLBACKS.default;
     const lazy = eager ? '' : 'loading="lazy"';
     const yt = String(item.url || '').match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([A-Za-z0-9_-]{6,})/);
     if (yt) {
         // hqdefault always exists and is ~4x lighter than maxresdefault
         return `<img src="https://i.ytimg.com/vi/${yt[1]}/hqdefault.jpg" class="loaded course-poster" alt="" ${lazy} decoding="async">`;
     }
-    const udemyImg = `https://img-c.udemycdn.com/course/480x270/${encodeURIComponent(item.movieId)}.jpg`;
-    return `<img src="${udemyImg}" class="loaded course-poster" alt="" ${lazy} decoding="async" onerror="this.onerror=null;this.src='${fallback}'">`;
+    // The Udemy dataset has no images: draw a placeholder instead of showing an unrelated stock photo
+    return generateMasterpieceSketch({ title: item.title, artist: item.category }, 'music');
+}
+
+function formatCount(n) {
+    if (n == null) return '';
+    if (n >= 1e6) return `${(n / 1e6).toFixed(1).replace(/\.0$/, '')}M`;
+    if (n >= 1e3) return `${(n / 1e3).toFixed(1).replace(/\.0$/, '')}k`;
+    return String(n);
+}
+
+function courseDescription(item) {
+    const where = item.album === 'YouTube' ? 'A free video course on YouTube' : `A ${item.category} course on ${item.album}`;
+    return `${where}.`;
+}
+
+// Real numbers only (Udemy dataset snapshot from 2017); unknown values are left out
+function courseStatsHtml(item) {
+    const parts = [];
+    if (item.students != null) parts.push(`👥 ${formatCount(item.students)} students`);
+    if (item.reviews != null) parts.push(`💬 ${formatCount(item.reviews)} reviews`);
+    if (item.lectures) parts.push(`📚 ${item.lectures} lectures`);
+    if (!parts.length) return '';
+    const note = item.album === 'Udemy' ? ' title="Udemy figures from a 2017 dataset"' : '';
+    return parts.map(p => `<span class="acoustic-badge"${note}>${p}</span>`).join(' ');
 }
 
 /**

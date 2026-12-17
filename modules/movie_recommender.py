@@ -205,6 +205,5 @@ class MovieEngine:
 
     @staticmethod
     def _normalize_score(score: float) -> float:
-        if score <= 0:
-            return 0.0
-        return round(min(0.98, 0.5 + score * 0.5), 4)
+        """TF-IDF rows are L2-normalised, so the dot product is the true cosine similarity (0–1)."""
+        return round(max(0.0, min(1.0, score)), 4)

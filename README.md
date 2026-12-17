@@ -2,14 +2,14 @@
 
 <h1> Inkpick</h1>
 
-<p><strong>High-Performance Multi-Domain Content Discovery & Recommendation Engine</strong></p>
+<p><strong>Movie, music and course discovery with a NumPy recommendation engine</strong></p>
 
 <p>
-  <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white"/>
+  <img src="https://img.shields.io/badge/Python-3.12%2B-3776AB?style=flat-square&logo=python&logoColor=white"/>
   <img src="https://img.shields.io/badge/FastAPI-Async-009688?style=flat-square&logo=fastapi&logoColor=white"/>
   <img src="https://img.shields.io/badge/NumPy-CSR%20Inference-013243?style=flat-square&logo=numpy&logoColor=white"/>
   <img src="https://img.shields.io/badge/Frontend-Vanilla%20ES6%2B-F7DF1E?style=flat-square&logo=javascript&logoColor=black"/>
-  <img src="https://img.shields.io/badge/Deploy-Render%20%7C%20Railway%20%7C%20Heroku-430098?style=flat-square"/>
+  <img src="https://img.shields.io/badge/Deploy-Vercel-000000?style=flat-square&logo=vercel&logoColor=white"/>
 </p>
 
 <p>
@@ -26,14 +26,16 @@
 
 ## Overview
 
-Inkpick is a multi-domain content discovery platform delivering sub-50ms recommendation inference across cinema, audio, and educational catalogs exceeding 80,000 items. The system is engineered around a custom sparse-matrix recommendation core — bypassing heavy ML framework overhead in favor of native NumPy vectorized operations — achieving a memory and latency profile suited for production deployment on constrained infrastructure.
+Inkpick recommends movies, songs and courses. Recommendations are computed with TF-IDF cosine similarity over sparse matrices in plain NumPy (no SciPy or scikit-learn needed to serve), behind a FastAPI backend and a no-build vanilla JS frontend. Newer movies and songs than the datasets contain come live from TMDB, Spotify or Apple's public charts.
 
-**Supported Domains**
-| Domain | Dataset | Items |
-|--------|---------|-------|
-| Cinema | MovieLens | ~80,000+ |
-| Audio | Custom Metadata | — |
-| Education | Udemy Catalog | — |
+**Catalogs**
+| Domain | Source | Items | Covers |
+|--------|--------|-------|--------|
+| Movies | [MovieLens](https://grouplens.org/datasets/movielens/) (titles, genres, user tags) + TMDB metadata | 87,585 | releases up to mid-2023; newer titles live from TMDB |
+| Songs | Spotify tracks dataset (name, artists, album, tempo, energy, danceability) | 89,741 | releases up to 2023; newer songs live from Spotify or Apple's charts |
+| Courses | [Kaggle "Udemy Courses"](https://www.kaggle.com/datasets/andrewmvd/udemy-courses) (2017 snapshot) + 4 YouTube videos verified via YouTube oEmbed | 3,682 | Udemy figures are from 2017 |
+
+**What the data does *not* contain** (so the app never shows it): course star ratings, Udemy instructor names, Udemy course images. Course cards show real student, review and lecture counts instead, and a drawn placeholder instead of a stock photo.
 
 **Highlights**
 - ✨ **More like this** on every item, with a plain-English *“Why this pick?”* (shared genres, same era/franchise, same artist, similar tempo/energy, shared course topics)
@@ -67,14 +69,14 @@ Inkpick is a multi-domain content discovery platform delivering sub-50ms recomme
        │              │               │
 ┌──────▼──────┐ ┌─────▼──────┐ ┌─────▼──────────────────┐
 │  Content-   │ │Collaborative│ │    Fuzzy Search         │
-│  Based      │ │  Filtering  │ │  Levenshtein Engine     │
+│  Based      │ │  Filtering  │ │  difflib (Python stdlib)│
 │  (TF-IDF +  │ │(Latent      │ │                         │
 │  CSR Dot)   │ │ Factor)     │ │                         │
 └──────┬──────┘ └─────┬──────┘ └─────────────────────────┘
        └──────┬────────┘
        ┌──────▼──────────────────────────────────────────┐
-       │          Hybrid Interleaving Layer               │
-       │       Weighted Blending · Cold-Start Mitigation  │
+       │              Hybrid Weighted Blend               │
+       │   α·content + (1−α)·collaborative · cold start   │
        └──────────────────┬──────────────────────────────┘
                           │
        ┌──────────────────▼──────────────────────────────┐
@@ -93,7 +95,7 @@ Inkpick is a multi-domain content discovery platform delivering sub-50ms recomme
 | Service Layer | Registry pattern | Modular, domain-decoupled recommendation services |
 | Server | Uvicorn (ASGI) | Production-grade async request handling |
 
-> **Design Decision — Custom CSR over SciPy:** The recommendation engine implements Compressed Sparse Row matrix operations directly in NumPy rather than delegating to SciPy. This eliminates a ~30MB transitive dependency, reduces cold-start memory allocation, and gives direct control over the dot-product similarity pipeline critical to inference latency.
+> **Design decision — CSR in plain NumPy:** the precomputed TF-IDF matrices are stored as raw CSR arrays (`data`, `indices`, `indptr`) and scored with NumPy, so serving needs no SciPy or scikit-learn (they are only used offline, to build the matrices and train the optional collaborative model). This keeps the deployment small.
 
 ### Frontend
 
@@ -110,14 +112,18 @@ Inkpick is a multi-domain content discovery platform delivering sub-50ms recomme
 
 ### 1. Content-Based Filtering
 
-Item profiles are constructed using **TF-IDF (Term Frequency–Inverse Document Frequency)** vectorization over item metadata (title, genre, tags, description). At inference time, a manually implemented **sparse dot-product similarity** algorithm computes cosine distances across the full catalog using NumPy CSR arrays.
+Item profiles are **TF-IDF** vectors built offline (`process.ipynb`, `scripts/process_music.py`):
+- **Movies:** title + genres (weighted ×3) + MovieLens user tags
+- **Songs:** song name + artists + album (text only — tempo/energy are used for the mood mixer and the "why" reasons, not for similarity)
+
+Rows are L2-normalised, so a sparse dot product gives the true cosine similarity. The `similarity` value the API returns is that cosine, unmodified.
 
 ```
 similarity(q, i) = (q · i) / (‖q‖ · ‖i‖)
 ```
 
-- **Inference latency:** < 50ms on catalogs of 80,000+ items
-- **Cold-start behavior:** Fully functional — no user history required
+- **Latency:** see [Performance](#performance) for measured numbers
+- **Cold start:** works for any catalog item; no user history needed
 
 ### 2. Collaborative Filtering
 
@@ -144,36 +150,34 @@ Where `α ∈ [0, 1]` is set by `INKPICK_HYBRID_ALPHA` (default `0.65`, content-
 
 ### 4. Fuzzy Search Fallback
 
-When metadata queries yield no direct matches, a **Levenshtein edit-distance** engine generates corrected query candidates ranked by similarity score. This ensures graceful degradation for misspelled or ambiguous inputs.
+When a search finds nothing, Python's `difflib.get_close_matches` (Ratcliff/Obershelp similarity) suggests the closest title, e.g. "Inceptoin" → *Inception (2010)*.
 
 ---
 
 ## Project Structure
 
 ```
-inpick/
-├── main.py                  # ASGI entrypoint, FastAPI app factory
-├── services/
-│   ├── registry.py          # Domain service registry
-│   ├── cinema_service.py    # MovieLens recommendation logic
-│   ├── audio_service.py     # Audio domain handler
-│   └── edu_service.py       # Udemy/education domain handler
-├── core/
-│   ├── tfidf.py             # TF-IDF vectorizer implementation
-│   ├── csr_ops.py           # Custom NumPy CSR dot-product engine
-│   ├── collaborative.py     # Latent factor model stub
-│   ├── hybrid.py            # Weighted interleaving layer
-│   └── fuzzy.py             # Levenshtein search fallback
-├── data/
-│   └── pipelines/           # Pandas ingestion & augmentation pipelines
-├── static/
-│   ├── index.html           # Single-page app shell
-│   ├── app.js               # ES6+ frontend logic
-│   ├── style.css            # CSS3 variable-driven design system
-│   └── assets/              # WebGL mascot model & static assets
-├── requirements.txt
-├── Procfile                 # WSGI/ASGI process definition
-└── wsgi.py                  # Production WSGI adapter
+inkpick/
+├── main.py                    # FastAPI app: routes, caching headers, startup
+├── modules/                   # Recommendation engines
+│   ├── movie_recommender.py   #   TF-IDF content engine (movies)
+│   ├── music_recommender.py   #   TF-IDF content engine + mood mixer (songs)
+│   ├── course_recommender.py  #   keyword-overlap engine (courses)
+│   ├── collab_recommender.py  #   SVD item factors (optional, see above)
+│   ├── hybrid_recommender.py  #   weighted content + collaborative blend
+│   ├── inkpick_registry.py    #   domain → engine registry
+│   └── utils.py               #   sparse scoring, parsing helpers
+├── services/                  # Domain services and external APIs
+│   ├── cinema_service.py · audio_service.py · edu_service.py · mapping.py
+│   ├── tmdb.py · live_movies.py            # TMDB metadata, trailers, new releases
+│   ├── spotify.py · itunes.py · live_songs.py · song_covers.py
+├── models/                    # TF-IDF CSR arrays, metadata & cover caches
+├── processed/                 # Catalog CSVs (movies, songs, courses, links)
+├── scripts/                   # Offline data/model builders and checks
+├── static/                    # index.html, js/app.js, css/, vendor/, assets/
+├── tests/                     # pytest suite (external APIs are mocked)
+├── vercel.json · Procfile     # Deployment configs
+└── requirements.txt
 ```
 
 ---
@@ -182,15 +186,15 @@ inpick/
 
 ### Prerequisites
 
-- Python **3.10+**
+- Python **3.12+**
 - `pip` or [`uv`](https://github.com/astral-sh/uv) (recommended)
 
 ### Quickstart
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/MayankParashar28/inpick.git
-cd inpick
+git clone https://github.com/MayankParashar28/inkpick.git
+cd inkpick
 
 # 2. (Recommended) Create and activate a virtual environment
 python -m venv .venv
@@ -243,7 +247,7 @@ curl "http://localhost:8000/api/v1/recommend/movies/1?limit=3"
   "category": "movies",
   "recommendations": [
     {
-      "movieId": 3114, "title": "Toy Story 2 (1999)", "tmdbId": 863, "similarity": 0.98,
+      "movieId": 3114, "title": "Toy Story 2 (1999)", "tmdbId": 863, "similarity": 0.8443,
       "genres": ["Adventure", "Animation", "Children", "Comedy", "Fantasy"],
       "reasons": ["Both Adventure + Animation + Children", "Same franchise", "Same era (1990s)"]
     }
@@ -255,22 +259,22 @@ curl "http://localhost:8000/api/v1/recommend/movies/1?limit=3"
 
 ## Deployment
 
-The project ships with a `Procfile` and `wsgi.py` for one-command deployment to any WSGI/ASGI-compatible platform.
+The live app runs on **Vercel** (`vercel.json`). A `Procfile` is included for platforms that use one.
 
-### Render / Railway / Heroku
+### Procfile platforms (Render, Railway, Heroku)
 
 ```
 # Procfile (already configured)
 web: uvicorn main:app --host 0.0.0.0 --port $PORT
 ```
 
-Simply connect the repository to your platform of choice — no additional configuration required.
+Connect the repository and set the environment variables below (all optional).
 
 ### Environment Variables
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `TMDB_API_KEY` | — | **Recommended.** Posters, overviews and trailers for all ~87k movies. Without it only the ~3,100 cached titles have posters and trailers fall back to a YouTube search. Free key: [themoviedb.org/settings/api](https://www.themoviedb.org/settings/api) |
+| `TMDB_API_KEY` | — | **Recommended.** Posters, overviews and trailers for the movies that have a TMDB id (about 87k). Without it only the ~3,100 cached titles have posters and trailers fall back to a YouTube search. Free key: [themoviedb.org/settings/api](https://www.themoviedb.org/settings/api) |
 | `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET` | — | Live new-release songs, Spotify search and "more by this artist" (song dataset ends in 2023). From [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard). ⚠️ Spotify only serves Web API requests when the **app owner's account has Premium**; otherwise `/api/v1/health` shows the reason in `spotify_error`. |
 | `SPOTIFY_MARKET` | `IN` | Country used for Spotify search and new releases (also the iTunes chart country) |
 | `ITUNES_FALLBACK` | `1` | Free fallback for new songs when Spotify isn't available: Apple's top-songs chart + iTunes search, with 30-second previews. `0` disables it |
@@ -286,12 +290,16 @@ Copy `.env.example` to `.env` for local development.
 
 ## Performance
 
-| Metric | Value |
-|--------|-------|
-| P99 inference latency | < 50ms |
-| Catalog size (tested) | 80,000+ items |
-| Memory footprint (inference) | Reduced vs. SciPy baseline |
-| Cold-start support |  Full (content-based fallback) |
+Measured server-side (in-process, excluding network and TMDB calls): 200 random items per row, after warm-up, on a 4-CPU Linux container.
+
+| Request | p50 | p95 | p99 |
+|---------|-----|-----|-----|
+| Movie recommendations (87,585 movies) | 29 ms | 32 ms | 36 ms |
+| Song recommendations (89,741 songs) | 8 ms | 10 ms | 10 ms |
+| Course recommendations (3,682 courses) | 5 ms | 6 ms | 6 ms |
+| Movie title search | 20 ms | 25 ms | 28 ms |
+
+Real-world response times are higher: they add network latency and, for movies without cached metadata, TMDB lookups.
 
 ---
 
@@ -322,7 +330,7 @@ python -m pytest -q
 
 ## License
 
-Distributed under the MIT License. See `LICENSE` for details.
+No license file has been added yet, so default copyright applies. Add a `LICENSE` file (for example MIT) if you want others to reuse the code.
 
 ---
 
