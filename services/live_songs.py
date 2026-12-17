@@ -205,7 +205,7 @@ class LiveSongs:
             for card in self._cards(await self.spotify.artist_top_tracks(artist["id"])):
                 if card["spotifyId"] not in seen:
                     seen.add(card["spotifyId"])
-                    card["reasons"] = [f"Also by {artist['name']}", "Popular right now on Spotify"]
+                    card["reasons"] = [f"Also by {artist['name']}", f"One of {artist['name']}'s top tracks on Spotify"]
                     results.append(card)
 
         if artists:

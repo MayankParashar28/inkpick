@@ -16,7 +16,7 @@ import numpy as np
 
 from modules.utils import top_n_indices
 
-# Commonly top-rated MovieLens titles (fallback only)
+# Well-known films shown only while no collaborative model is trained (fallback)
 POPULAR_IDS = [318, 296, 356, 527, 260, 593, 2571, 1, 480, 1196, 589, 2858,
                110, 1198, 47, 50, 2959, 4993, 58559, 79132]
 
@@ -86,9 +86,9 @@ class CollabEngine:
             r = by_id.get(mid)
             if not r:
                 continue
-            r["similarity"] = round(float(min(0.98, max(0.0, scores[i]))), 4)
+            r["similarity"] = round(float(max(0.0, min(1.0, scores[i]))), 4)   # real cosine
             r["mode"] = "collaborative"
-            r["reasons"] = ["Fans of " + (seed["title"] if seed else "this") + " also loved it"]
+            r["reasons"] = ["People who liked " + (seed["title"] if seed else "this") + " also liked it"]
             results.append(r)
             if len(results) == top_n:
                 break
@@ -108,7 +108,7 @@ class CollabEngine:
             g = genre.lower()
             results = [r for r in results if g in {x.lower() for x in r["genres"]}]
         for r in results:
-            r["similarity"] = 0.85
+            r["similarity"] = None   # no model, no score — don't invent one
             r["mode"] = "collab-fallback"
-            r["reasons"] = ["All-time audience favourite"]
+            r["reasons"] = ["Well-known classic (collaborative model not trained yet)"]
         return results[:top_n]

@@ -7,6 +7,11 @@ import pandas as pd
 from modules.utils import get_fuzzy_suggestion, safe_float, safe_str
 
 
+def _int_or_none(value):
+    v = safe_float(value, default=None)
+    return int(v) if v is not None else None
+
+
 class CourseEngine:
     """The 'Learning Scribbles' discovery engine."""
 
@@ -24,14 +29,17 @@ class CourseEngine:
             self.df = self.df.reset_index(drop=True)
             for col in ("title", "instructor", "platform", "category", "url"):
                 self.df[col] = self.df[col].fillna("")
-            self.df["rating"] = pd.to_numeric(self.df["rating"], errors="coerce").fillna(0.0)
+            # Real enrollment numbers (Udemy dataset, 2017); unknown stays unknown
+            for col in ("students", "reviews", "lectures"):
+                self.df[col] = pd.to_numeric(self.df.get(col), errors="coerce")
+            self.df["_popularity"] = self.df["students"].fillna(-1)
             self.df["title_norm"] = self.df["title"].str.lower().str.strip()
             self.df["instructor_norm"] = self.df["instructor"].str.lower().str.strip()
             self.df["platform_norm"] = self.df["platform"].str.lower().str.strip()
             self.df["category_norm"] = self.df["category"].str.lower().str.strip()
             self.df["title_words"] = self.df["title_norm"].str.split().apply(set)
             self.id_to_idx = {int(c): i for i, c in enumerate(self.df["courseId"])}
-            self._fuzzy_choices = self.df["title"].tolist() + self.df["instructor"].unique().tolist()
+            self._fuzzy_choices = self.df["title"].tolist() + [i for i in self.df["instructor"].unique() if i]
         else:
             print("  ❌ No course metadata found.")
             self.df = pd.DataFrame()
@@ -51,7 +59,7 @@ class CourseEngine:
             | self.df["platform_norm"].str.contains(q, na=False, regex=False)
             | (self.df["category_norm"] == q)
         )
-        hits = self.df[mask].sort_values("rating", ascending=False).head(limit)
+        hits = self.df[mask].sort_values("_popularity", ascending=False).head(limit)
         results = [self._format(row) for row in hits.to_dict("records")]
         suggestion = None if results else get_fuzzy_suggestion(query, self._fuzzy_choices)
         return results, suggestion
@@ -76,7 +84,7 @@ class CourseEngine:
             return self.discover(limit=top_n)
 
         overlap = candidates["title_words"].apply(lambda w: len(target_words & w))
-        order = np.lexsort((-candidates["rating"].to_numpy(), -overlap.to_numpy()))[:top_n]
+        order = np.lexsort((-candidates["_popularity"].to_numpy(), -overlap.to_numpy()))[:top_n]
         picked = candidates.iloc[order]
         max_overlap = max(len(target_words), 1)
         stop = {"with", "from", "course", "complete", "ultimate", "beginner", "beginners", "advanced",
@@ -94,11 +102,12 @@ class CourseEngine:
                 key=len, reverse=True,
             )[:2]
             if words:
-                reasons.append("Covers " + ", ".join(words))
+                reasons.append("Title also mentions " + ", ".join(words))
             results.append({
                 **self._format(row),
-                "similarity": round(min(0.98, 0.5 + 0.5 * ov / max_overlap), 4),
-                "reasons": reasons or ["Popular with learners"],
+                # Share of the seed title's words this course shares (0 = none)
+                "similarity": round(ov / max_overlap, 4),
+                "reasons": reasons or ["From the same catalog"],
             })
         return results
 
@@ -137,7 +146,9 @@ class CourseEngine:
             "artist": safe_str(course.get("instructor")),   # instructor
             "album": safe_str(course.get("platform")),      # platform
             "releaseYear": safe_str(course.get("category")),
-            "rating": safe_float(course.get("rating"), ndigits=1),
+            "students": _int_or_none(course.get("students")),
+            "reviews": _int_or_none(course.get("reviews")),
+            "lectures": _int_or_none(course.get("lectures")),
             "tmdbId": -2,                                    # course marker
             "url": safe_str(course.get("url")),
             "category": safe_str(course.get("category")),

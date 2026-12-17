@@ -64,7 +64,7 @@ class MusicEngine:
         return results, suggestion
 
     def recommend(self, song_id: str, top_n: int = 12, genre: str | None = None) -> list[dict]:
-        """Acoustically/textually similar tracks via sparse cosine scores."""
+        """Similar tracks by TF-IDF cosine over song name, artists and album (text, not audio)."""
         idx = self.id_to_idx.get(song_id)
         if idx is None or idx >= self.num_rows:
             return []
