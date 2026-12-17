@@ -339,7 +339,7 @@ main {
 }
 
 .hero-card::after {
-    content: 'Masterpiece Sketch';
+    content: 'Spotlight';
     position: absolute;
     top: 15px;
     right: -35px;
@@ -1435,4 +1435,10 @@ a.logo {
 .music-hero .hero-img {
     width: 280px;
     aspect-ratio: 1 / 1;
+}
+
+.course-students {
+    font-size: 0.9rem;
+    color: var(--muted-text);
+    white-space: nowrap;
 }

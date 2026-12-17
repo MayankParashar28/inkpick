@@ -146,7 +146,7 @@ def test_hybrid_blends_both_signals(cinema, trained_model):
     assert recs and all(r["mode"] == "hybrid" for r in recs)
     sims = [r["similarity"] for r in recs]
     assert sims == sorted(sims, reverse=True)
-    assert any(any("Fans of" in why for why in r["reasons"]) for r in recs)
+    assert any(any("People who liked" in why for why in r["reasons"]) for r in recs)
 
 
 def test_hybrid_cold_start_uses_content(cinema, trained_model):
